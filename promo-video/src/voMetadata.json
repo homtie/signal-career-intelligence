@@ -1,0 +1,72 @@
+[
+  {
+    "id": "01_hook",
+    "text": "Most job seekers spend months applying into the dark\u2014sending resumes without knowing which skills they're missing, or how close they really are to ready.",
+    "file": "assets/audio/01_hook.mp3",
+    "durationSec": 8.664,
+    "words": []
+  },
+  {
+    "id": "02_intro",
+    "text": "Meet SIGNAL\u2014a personal career intelligence workspace that turns vague job requirements into a clear, measurable plan.",
+    "file": "assets/audio/02_intro.mp3",
+    "durationSec": 7.848,
+    "words": []
+  },
+  {
+    "id": "03_role_decoder",
+    "text": "Start in the Role Decoder. Paste any job description, and SIGNAL's local rule-based parser extracts key technical requirements\u2014scoring your exact matrix overlap in seconds.",
+    "file": "assets/audio/03_role_decoder.mp3",
+    "durationSec": 11.472,
+    "words": []
+  },
+  {
+    "id": "04_skill_gap",
+    "text": "Your Skill Gap Matrix compares where you stand against what the role demands across six engineering domains\u2014highlighting critical gaps before you ever hit apply.",
+    "file": "assets/audio/04_skill_gap.mp3",
+    "durationSec": 9.216,
+    "words": []
+  },
+  {
+    "id": "05_sprint",
+    "text": "Next, generate a structured seven, thirty, or ninety-day sprint straight from your gaps\u2014turning strategy into daily, trackable engineering tasks.",
+    "file": "assets/audio/05_sprint.mp3",
+    "durationSec": 10.992,
+    "words": []
+  },
+  {
+    "id": "06_proof_vault",
+    "text": "Every project, repository, and write-up lives in your Proof Vault\u2014linking real, verifiable outcomes directly to the skills they prove.",
+    "file": "assets/audio/06_proof_vault.mp3",
+    "durationSec": 9.336,
+    "words": []
+  },
+  {
+    "id": "07_interview_analytics",
+    "text": "Rehearse with a live timer and STAR rubric in the Interview Lab, and watch your readiness compound in Analytics.",
+    "file": "assets/audio/07_interview_analytics.mp3",
+    "durationSec": 6.504,
+    "words": []
+  },
+  {
+    "id": "08_build_story",
+    "text": "Engineered with React, TypeScript, Tailwind, and Recharts, SIGNAL runs local-first in your browser\u2014fast, private, and instantly responsive on desktop and mobile.",
+    "file": "assets/audio/08_build_story.mp3",
+    "durationSec": 11.136,
+    "words": []
+  },
+  {
+    "id": "09_deployment",
+    "text": "From local workspace to live web app\u2014SIGNAL was built and shipped straight to production at signal-career-intelligence.embarko.app with Embarko.",
+    "file": "assets/audio/09_deployment.mp3",
+    "durationSec": 9.6,
+    "words": []
+  },
+  {
+    "id": "10_ending",
+    "text": "Know where you stand. Ship the proof. SIGNAL\u2014built and deployed with Embarko.",
+    "file": "assets/audio/10_ending.mp3",
+    "durationSec": 5.28,
+    "words": []
+  }
+]

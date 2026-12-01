@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+promo-video/node_modules/
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Build & distribution outputs
+dist/
+build/
+.vite/
+*.tsbuildinfo
+
+# Remotion generated renders, intermediate outputs, and raw captures
+.remotion/
+promo-video/out/
+promo-video/output/
+promo-video/raw_recordings/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# macOS & OS metadata
+.DS_Store
+Thumbs.db
+
+# IDE / Editor temporary files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*

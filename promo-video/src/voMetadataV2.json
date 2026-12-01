@@ -1,0 +1,62 @@
+[
+  {
+    "id": "01_hook",
+    "text": "Every job description lists dozens of tools and requirements\u2014but turning that wall of text into a real preparation plan is exhausting.",
+    "file": "assets/audio_v2/01_hook.mp3",
+    "durationSec": 8.688
+  },
+  {
+    "id": "02_who_why",
+    "text": "I'm a computer science and engineering student exploring AI and software development, and I built SIGNAL because I kept guessing what to learn next instead of measuring where I actually stood.",
+    "file": "assets/audio_v2/02_who_why.mp3",
+    "durationSec": 11.016
+  },
+  {
+    "id": "03a_decoder_gap",
+    "text": "SIGNAL is a local-first career workspace. Paste any job description into the Role Decoder, and it extracts technical requirements and scores your matrix overlap\u2014then maps every critical gap across six engineering domains.",
+    "file": "assets/audio_v2/03a_decoder_gap.mp3",
+    "durationSec": 15.048
+  },
+  {
+    "id": "03b_sprint_proof",
+    "text": "From those gaps, SIGNAL generates a structured seven, thirty, or ninety-day sprint with concrete daily tasks, while the Proof Vault links your real projects, repositories, and write-ups directly to the skills they prove.",
+    "file": "assets/audio_v2/03b_sprint_proof.mp3",
+    "durationSec": 14.712
+  },
+  {
+    "id": "03c_lab_analytics",
+    "text": "You can also rehearse timed answers with a STAR rubric in the Interview Lab and track your progress in Analytics.",
+    "file": "assets/audio_v2/03c_lab_analytics.mp3",
+    "durationSec": 5.88
+  },
+  {
+    "id": "04_embarko_exp",
+    "text": "Once SIGNAL was working locally, I wanted it live online without wrestling with servers or cloud configs. On embarko.ai, I simply clicked Copy deployment prompt\u2014and honestly, that one prompt replaced an entire deployment pipeline.",
+    "file": "assets/audio_v2/04_embarko_exp.mp3",
+    "durationSec": 15.504
+  },
+  {
+    "id": "05_deploy_process",
+    "text": "I pasted the Embarko prompt straight into my AI coding agent. Following Embarko's quickstart workflow, my agent bundled the Vite app, registered the project in embarko.json, and shipped SIGNAL live onto its own Embarko URL.",
+    "file": "assets/audio_v2/05_deploy_process.mp3",
+    "durationSec": 15.0
+  },
+  {
+    "id": "06_wow_factor",
+    "text": "What makes SIGNAL click is the closed loop: paste a real role, spot exact missing skills in seconds, generate a focused sprint, and ship verifiable proof\u2014fast and responsive on both desktop and mobile.",
+    "file": "assets/audio_v2/06_wow_factor.mp3",
+    "durationSec": 13.92
+  },
+  {
+    "id": "07_live_product",
+    "text": "And here it is running live in production at signal-career-intelligence.embarko.app\u2014hosted and ready to share through Embarko.",
+    "file": "assets/audio_v2/07_live_product.mp3",
+    "durationSec": 8.064
+  },
+  {
+    "id": "08_ending",
+    "text": "SIGNAL\u2014Career Intelligence, live on Embarko. Deploy With Embarko.",
+    "file": "assets/audio_v2/08_ending.mp3",
+    "durationSec": 4.944
+  }
+]
