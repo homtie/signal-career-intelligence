@@ -1,4 +1,5 @@
 import { DecodedRole, ExtractedSkill, SkillCategory, SkillItem } from '../types';
+import { normalizeSkillName } from '../utils/skillHelpers';
 
 interface SkillRule {
   name: string;
@@ -155,6 +156,76 @@ const SOFT_SKILL_CUES: { label: string; patterns: RegExp[] }[] = [
   { label: 'Ownership & Iterative Debugging', patterns: [/\bownership\b/i, /\bdebug/i, /\biterat/i] },
 ];
 
+function findMatchingUserSkill(
+  req: ExtractedSkill,
+  userSkills: SkillItem[]
+): SkillItem | undefined {
+  const reqNorm = normalizeSkillName(req.name);
+  const exact = userSkills.find((s) => normalizeSkillName(s.name) === reqNorm);
+  if (exact) return exact;
+
+  const reqTokens = req.name
+    .toLowerCase()
+    .split(/[\s/&(),-]+/)
+    .filter((t) => t.length > 2);
+
+  return userSkills.find((s) => {
+    const sLower = s.name.toLowerCase();
+    return reqTokens.some((tok) => sLower.includes(tok));
+  });
+}
+
+function computeRoleComparison(
+  technicalSkills: ExtractedSkill[],
+  userSkills: SkillItem[]
+): {
+  overlapPercent: number;
+  matchedSkills: string[];
+  skillsToGrow: string[];
+  untrackedSkills: string[];
+} {
+  const matchedSkills: string[] = [];
+  const growingEntries: { name: string; priority: 'required' | 'preferred' }[] = [];
+  const untrackedEntries: { name: string; priority: 'required' | 'preferred' }[] = [];
+
+  let totalWeight = 0;
+  let earnedWeight = 0;
+
+  for (const req of technicalSkills) {
+    const weight = req.priority === 'required' ? 1 : 0.5;
+    totalWeight += weight;
+
+    const userMatch = findMatchingUserSkill(req, userSkills);
+
+    if (!userMatch) {
+      untrackedEntries.push({ name: req.name, priority: req.priority });
+    } else if (userMatch.currentLevel >= userMatch.targetLevel || userMatch.currentLevel >= 4) {
+      matchedSkills.push(req.name);
+      earnedWeight += weight;
+    } else {
+      growingEntries.push({ name: req.name, priority: req.priority });
+      earnedWeight += weight * 0.5;
+    }
+  }
+
+  const sortByRequirement = (
+    entries: { name: string; priority: 'required' | 'preferred' }[]
+  ): string[] => {
+    const required = entries.filter((e) => e.priority === 'required').map((e) => e.name);
+    const preferred = entries.filter((e) => e.priority === 'preferred').map((e) => e.name);
+    return [...required, ...preferred];
+  };
+
+  const overlapPercent = totalWeight > 0 ? Math.round((earnedWeight / totalWeight) * 100) : 0;
+
+  return {
+    overlapPercent,
+    matchedSkills,
+    skillsToGrow: sortByRequirement(growingEntries),
+    untrackedSkills: sortByRequirement(untrackedEntries),
+  };
+}
+
 export function decodeJobDescription(
   jobTitle: string,
   company: string,
@@ -256,30 +327,8 @@ export function decodeJobDescription(
   const keywords = keywordCandidates.filter((kw) => new RegExp(`\\b${kw}\\b`, 'i').test(jdText));
 
   // 5. Honest Local Matrix Comparison (Strictly comparing extracted skills vs userSkills)
-  const matchedSkills: string[] = [];
-  const skillsToGrow: string[] = [];
-  const untrackedSkills: string[] = [];
-
-  for (const req of extracted) {
-    const reqTokens = req.name.toLowerCase().split(/[\s/&(),-]+/).filter((t) => t.length > 2);
-    const userMatch = userSkills.find((s) => {
-      const sLower = s.name.toLowerCase();
-      return sLower === req.name.toLowerCase() || reqTokens.some((tok) => sLower.includes(tok));
-    });
-
-    if (!userMatch) {
-      untrackedSkills.push(req.name);
-    } else if (userMatch.currentLevel >= userMatch.targetLevel || userMatch.currentLevel >= 4) {
-      matchedSkills.push(req.name);
-    } else {
-      skillsToGrow.push(req.name);
-    }
-  }
-
-  const overlapPercent =
-    extracted.length > 0
-      ? Math.round(((matchedSkills.length + skillsToGrow.length * 0.5) / extracted.length) * 100)
-      : 0;
+  const { overlapPercent, matchedSkills, skillsToGrow, untrackedSkills } =
+    computeRoleComparison(extracted, userSkills);
 
   const focusArea = untrackedSkills[0] || skillsToGrow[0] || 'Core ML Systems';
   const suggestedSprintGoal = `Focus your next sprint on ${focusArea} with a reproducible implementation and evaluation write-up.`;
@@ -310,30 +359,8 @@ export function decodeJobDescription(
 }
 
 export function recomputeRoleOverlap(role: DecodedRole, userSkills: SkillItem[]): DecodedRole {
-  const matchedSkills: string[] = [];
-  const skillsToGrow: string[] = [];
-  const untrackedSkills: string[] = [];
-
-  for (const req of role.technicalSkills) {
-    const reqTokens = req.name.toLowerCase().split(/[\s/&(),-]+/).filter((t) => t.length > 2);
-    const userMatch = userSkills.find((s) => {
-      const sLower = s.name.toLowerCase();
-      return sLower === req.name.toLowerCase() || reqTokens.some((tok) => sLower.includes(tok));
-    });
-
-    if (!userMatch) {
-      untrackedSkills.push(req.name);
-    } else if (userMatch.currentLevel >= userMatch.targetLevel || userMatch.currentLevel >= 4) {
-      matchedSkills.push(req.name);
-    } else {
-      skillsToGrow.push(req.name);
-    }
-  }
-
-  const overlapPercent =
-    role.technicalSkills.length > 0
-      ? Math.round(((matchedSkills.length + skillsToGrow.length * 0.5) / role.technicalSkills.length) * 100)
-      : 0;
+  const { overlapPercent, matchedSkills, skillsToGrow, untrackedSkills } =
+    computeRoleComparison(role.technicalSkills, userSkills);
 
   return {
     ...role,

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateSprintPlanFromGaps } from './sprintGenerator';
+import { decodeJobDescription } from './jobDecoderEngine';
 import { makeSkill } from '../test/fixtures';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -124,5 +125,57 @@ describe('sprintGenerator', () => {
     expect(planEmpty.description).toContain('Model Serving & Inference Optimization');
     expect(planAligned.title).toContain('Vision Transformers (ViT) & Attention');
     expect(planAligned.phases).toHaveLength(4);
+  });
+
+  it('considers requirement priority and evidence coverage when ranking sprint gaps', () => {
+    const activeRole = decodeJobDescription(
+      'AI Engineer',
+      'Applied Lab',
+      'Junior',
+      'Build deep learning systems in PyTorch.\nPreferred: Familiarity with CUDA and ONNX.',
+      []
+    );
+
+    const skills = [
+      // Preferred skill with a larger raw gap (3)
+      makeSkill({
+        id: 'gpu',
+        name: 'GPU Acceleration, Quantization & ONNX',
+        currentLevel: 1,
+        targetLevel: 4,
+        gap: 3,
+        verifiedEvidenceCount: 0,
+      }),
+      // Required skill with smaller gap (2) and no evidence -> should take priority
+      makeSkill({
+        id: 'pt',
+        name: 'PyTorch & Autograd Internals',
+        currentLevel: 2,
+        targetLevel: 4,
+        gap: 2,
+        verifiedEvidenceCount: 0,
+      }),
+      // Manual skill with large gap (3) but already well-backed by 3 proofs
+      makeSkill({
+        id: 'manual-backed',
+        name: 'Manual Backed Skill',
+        currentLevel: 1,
+        targetLevel: 4,
+        gap: 3,
+        verifiedEvidenceCount: 3,
+      }),
+    ];
+
+    const plan = generateSprintPlanFromGaps('AI Engineer', '90-day', skills, activeRole);
+
+    expect(plan.description).toContain('PyTorch & Autograd Internals');
+    const referencedSkillIds = plan.phases.flatMap((p) =>
+      p.tasks.map((t) => t.skillRef).filter(Boolean)
+    );
+    expect(referencedSkillIds[0]).toBe('pt');
+    expect(referencedSkillIds.indexOf('pt')).toBeLessThan(referencedSkillIds.indexOf('gpu'));
+    expect(referencedSkillIds.indexOf('gpu')).toBeLessThan(
+      referencedSkillIds.indexOf('manual-backed')
+    );
   });
 });

@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProvider, useApp } from './AppContext';
 import { defaultState } from '../data/initialData';
+import { decodeJobDescription } from '../services/jobDecoderEngine';
 
 const STORAGE_KEY = 'signal_app_state_v2';
 
@@ -213,5 +214,161 @@ describe('AppContext integration', () => {
     expect(result.current.state.skills.length).toBeGreaterThan(skillCountBefore);
     const decodedAfterSync = result.current.state.decodedRoles.find((r) => r.id === decodedRoleId);
     expect(decodedAfterSync?.localComparison.untrackedSkills).toEqual([]);
+  });
+
+  it('classifies currentLevel > targetLevel consistently as Strength in both addSkill and updateSkill', () => {
+    const { result } = renderHook(() => useApp(), { wrapper });
+
+    let added = false;
+    act(() => {
+      added = result.current.addSkill({
+        name: 'Distributed Training',
+        category: 'MLOps & Infrastructure',
+        currentLevel: 5,
+        targetLevel: 3,
+      });
+    });
+
+    expect(added).toBe(true);
+    const created = result.current.state.skills.find((s) => s.name === 'Distributed Training');
+    expect(created?.priority).toBe('Strength');
+    expect(created?.gap).toBe(0);
+
+    const existing = result.current.state.skills.find(
+      (s) => s.name === 'Deep Learning & Optimization Foundations'
+    )!;
+    act(() => {
+      result.current.updateSkill(existing.id, { currentLevel: 5, targetLevel: 3 });
+    });
+
+    const updated = result.current.state.skills.find((s) => s.id === existing.id);
+    expect(updated?.priority).toBe('Strength');
+    expect(updated?.gap).toBe(0);
+  });
+
+  it('syncs existing Proof Vault evidence immediately during syncSkillsFromRole', () => {
+    const { result } = renderHook(() => useApp(), { wrapper });
+
+    act(() => {
+      result.current.addProofItem({
+        title: 'Kubeflow Cluster Setup',
+        type: 'Project',
+        description: 'Automated Kubernetes training jobs.',
+        completionDate: '2026-06-01',
+        skillsLinked: ['docker & containerized ml workflows'],
+        status: 'completed',
+        featured: false,
+      });
+    });
+
+    // Remove Docker skill so syncSkillsFromRole adds it fresh, and decode a role with both Kubernetes (Docker) and TensorFlow (no proof)
+    const dockerSkill = result.current.state.skills.find(
+      (s) => s.name === 'Docker & Containerized ML Workflows'
+    )!;
+    act(() => {
+      result.current.deleteSkill(dockerSkill.id);
+    });
+
+    const role = decodeJobDescription(
+      'ML Infra',
+      'Cloud',
+      'Junior',
+      'Requires Docker containers.\nPreferred: Familiarity with TensorFlow.',
+      result.current.state.skills
+    );
+
+    act(() => {
+      result.current.syncSkillsFromRole(role);
+    });
+
+    const syncedDocker = result.current.state.skills.find(
+      (s) => s.name === 'Docker & Containerized ML Workflows'
+    );
+    const syncedTf = result.current.state.skills.find(
+      (s) => s.name === 'TensorFlow / JAX Modeling'
+    );
+
+    expect(syncedDocker?.verifiedEvidenceCount).toBe(2); // initial proof + newly added proof
+    expect(syncedDocker?.roleRequirement).toBe('required');
+    expect(syncedTf?.verifiedEvidenceCount).toBe(0);
+    expect(syncedTf?.roleRequirement).toBe('preferred');
+  });
+
+  it('prevents duplicate skill names (case- and whitespace-insensitive) and migrates proof links on rename', () => {
+    const { result } = renderHook(() => useApp(), { wrapper });
+    const initialCount = result.current.state.skills.length;
+
+    let duplicateAdded = true;
+    act(() => {
+      duplicateAdded = result.current.addSkill({
+        name: '  pytorch  &  autograd internals ',
+        category: 'Deep Learning & Architectures',
+        currentLevel: 3,
+        targetLevel: 4,
+      });
+    });
+
+    expect(duplicateAdded).toBe(false);
+    expect(result.current.state.skills).toHaveLength(initialCount);
+    expect(result.current.toast?.type).toBe('error');
+
+    const vitSkill = result.current.state.skills.find(
+      (s) => s.name === 'Vision Transformers (ViT) & Multimodal AI'
+    )!;
+    expect(vitSkill.verifiedEvidenceCount).toBe(1);
+
+    // Renaming to another existing skill should fail cleanly
+    let duplicateRename = true;
+    act(() => {
+      duplicateRename = result.current.updateSkill(vitSkill.id, {
+        name: '  PYTORCH & AUTOGRAD INTERNALS ',
+      });
+    });
+    expect(duplicateRename).toBe(false);
+    expect(result.current.state.skills.find((s) => s.id === vitSkill.id)?.name).toBe(
+      'Vision Transformers (ViT) & Multimodal AI'
+    );
+
+    // Valid rename preserves ID, updates Proof Vault links, preserves unrelated links, and keeps evidence count
+    let validRename = false;
+    act(() => {
+      validRename = result.current.updateSkill(vitSkill.id, {
+        name: 'ViT & Multimodal Systems',
+      });
+    });
+
+    expect(validRename).toBe(true);
+    const renamedSkill = result.current.state.skills.find((s) => s.id === vitSkill.id)!;
+    expect(renamedSkill.name).toBe('ViT & Multimodal Systems');
+    expect(renamedSkill.verifiedEvidenceCount).toBe(1);
+
+    const vitProof = result.current.state.proofs.find((p) => p.id === 'proof-vit-scratch');
+    expect(vitProof?.skillsLinked).toContain('ViT & Multimodal Systems');
+    expect(vitProof?.skillsLinked).not.toContain('Vision Transformers (ViT) & Multimodal AI');
+    expect(vitProof?.skillsLinked).toContain('PyTorch & Autograd Internals');
+  });
+
+  it('computes 100% fulfillment for zero-target skills without NaN', () => {
+    const zeroTargetState = {
+      ...defaultState,
+      skills: [
+        {
+          ...defaultState.skills[0],
+          id: 'zero-only',
+          name: 'Optional Baseline',
+          currentLevel: 0,
+          targetLevel: 0,
+          gap: 0,
+          priority: 'Aligned' as const,
+        },
+      ],
+    };
+
+    storageMock.setItem(STORAGE_KEY, JSON.stringify(zeroTargetState));
+    const { result } = renderHook(() => useApp(), { wrapper });
+
+    expect(result.current.avgSkillFulfillmentPercent).toBe(100);
+    expect(result.current.skillsCoveragePercent).toBe(100);
+    expect(Number.isNaN(result.current.avgSkillFulfillmentPercent)).toBe(false);
   });
 });
