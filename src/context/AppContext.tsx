@@ -6,7 +6,6 @@ import {
   InterviewQuestion,
   NavPage,
   PracticeSession,
-  PriorityLevel,
   ProofItem,
   SkillCategory,
   SkillItem,
@@ -16,6 +15,7 @@ import {
 } from '../types';
 import { defaultState } from '../data/initialData';
 import { decodeJobDescription as runJobDecoderEngine, recomputeRoleOverlap } from '../services/jobDecoderEngine';
+import { calculatePriority, recomputeEvidenceCounts } from '../utils/skillHelpers';
 
 const STORAGE_KEY = 'signal_app_state_v2';
 
@@ -104,22 +104,6 @@ interface AppContextType {
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
-
-function calculatePriority(gap: number): PriorityLevel {
-  if (gap >= 2) return 'Critical';
-  if (gap === 1) return 'Moderate';
-  if (gap === 0) return 'Aligned';
-  return 'Strength';
-}
-
-function recomputeEvidenceCounts(skills: SkillItem[], proofs: ProofItem[]): SkillItem[] {
-  return skills.map((skill) => {
-    const count = proofs.filter((p) =>
-      p.skillsLinked.some((linked) => linked.toLowerCase() === skill.name.toLowerCase())
-    ).length;
-    return { ...skill, verifiedEvidenceCount: count };
-  });
-}
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<AppState>(() => {
