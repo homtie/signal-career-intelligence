@@ -15,7 +15,14 @@ import {
 } from '../types';
 import { defaultState } from '../data/initialData';
 import { decodeJobDescription as runJobDecoderEngine, recomputeRoleOverlap } from '../services/jobDecoderEngine';
-import { calculatePriority, recomputeEvidenceCounts } from '../utils/skillHelpers';
+import {
+  calculateAverageFulfillmentPercent,
+  calculatePriority,
+  cleanSkillName,
+  migrateProofSkillLinks,
+  normalizeSkillName,
+  recomputeEvidenceCounts,
+} from '../utils/skillHelpers';
 
 const STORAGE_KEY = 'signal_app_state_v2';
 
@@ -45,8 +52,8 @@ interface AppContextType {
     targetLevel: number;
     suggestedAction?: string;
     notes?: string;
-  }) => void;
-  updateSkill: (id: string, updates: Partial<SkillItem>) => void;
+  }) => boolean;
+  updateSkill: (id: string, updates: Partial<SkillItem>) => boolean;
   deleteSkill: (id: string) => void;
   syncSkillsFromRole: (role: DecodedRole) => void;
 
@@ -174,17 +181,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     targetLevel: number;
     suggestedAction?: string;
     notes?: string;
-  }) => {
+  }): boolean => {
+    const cleanedName = cleanSkillName(skill.name);
+    if (!cleanedName) {
+      showToast('Skill name cannot be empty', 'error');
+      return false;
+    }
+
+    const normName = normalizeSkillName(cleanedName);
+    if (state.skills.some((s) => normalizeSkillName(s.name) === normName)) {
+      showToast(`"${cleanedName}" already exists in your Skill Matrix`, 'error');
+      return false;
+    }
+
     const today = new Date().toISOString().split('T')[0];
-    const gap = Math.max(0, skill.targetLevel - skill.currentLevel);
+    const currentLevel = Math.min(5, Math.max(0, skill.currentLevel));
+    const targetLevel = Math.min(5, Math.max(0, skill.targetLevel));
+    const rawGap = targetLevel - currentLevel;
+    const gap = Math.max(0, rawGap);
     const newSkill: SkillItem = {
       id: `skill-${Date.now().toString(36)}`,
-      name: skill.name.trim(),
+      name: cleanedName,
       category: skill.category,
-      currentLevel: skill.currentLevel,
-      targetLevel: skill.targetLevel,
+      currentLevel,
+      targetLevel,
       gap,
-      priority: calculatePriority(gap),
+      priority: calculatePriority(rawGap),
       verifiedEvidenceCount: 0,
       suggestedAction: skill.suggestedAction?.trim() || 'Define a concrete implementation or evaluation step.',
       notes: skill.notes,
@@ -193,6 +215,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     setState((prev) => {
+      if (prev.skills.some((s) => normalizeSkillName(s.name) === normName)) {
+        return prev;
+      }
       const nextSkills = recomputeEvidenceCounts([newSkill, ...prev.skills], prev.proofs);
       return {
         ...prev,
@@ -204,48 +229,96 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }),
       };
     });
-    showToast(`Added "${skill.name}" to Skill Matrix`, 'success');
+    showToast(`Added "${cleanedName}" to Skill Matrix`, 'success');
+    return true;
   };
 
-  const updateSkill = (id: string, updates: Partial<SkillItem>) => {
+  const updateSkill = (id: string, updates: Partial<SkillItem>): boolean => {
+    const existing = state.skills.find((s) => s.id === id);
+    if (!existing) return false;
+
+    const cleanedName = updates.name !== undefined ? cleanSkillName(updates.name) : undefined;
+    if (updates.name !== undefined) {
+      if (!cleanedName) {
+        showToast('Skill name cannot be empty', 'error');
+        return false;
+      }
+      const nextNorm = normalizeSkillName(cleanedName);
+      if (state.skills.some((s) => s.id !== id && normalizeSkillName(s.name) === nextNorm)) {
+        showToast(`"${cleanedName}" already exists in your Skill Matrix`, 'error');
+        return false;
+      }
+    }
+
     const today = new Date().toISOString().split('T')[0];
-    let updatedName = '';
-    let levelChangeSummary = '';
 
     setState((prev) => {
-      const nextSkills = prev.skills.map((s) => {
-        if (s.id !== id) return s;
-        const currentLevel = updates.currentLevel !== undefined ? updates.currentLevel : s.currentLevel;
-        const targetLevel = updates.targetLevel !== undefined ? updates.targetLevel : s.targetLevel;
-        const gap = targetLevel - currentLevel;
-        updatedName = updates.name || s.name;
-        if (updates.currentLevel !== undefined && updates.currentLevel !== s.currentLevel) {
-          levelChangeSummary = `Updated ${updatedName} proficiency: ${s.currentLevel} → ${currentLevel}`;
+      const targetSkill = prev.skills.find((s) => s.id === id);
+      if (!targetSkill) return prev;
+
+      if (cleanedName !== undefined) {
+        const nextNorm = normalizeSkillName(cleanedName);
+        if (prev.skills.some((s) => s.id !== id && normalizeSkillName(s.name) === nextNorm)) {
+          return prev;
         }
+      }
+
+      const previousName = targetSkill.name;
+      const nextName = cleanedName ?? previousName;
+      const wasRenamed = cleanedName !== undefined && previousName !== nextName;
+
+      const nextProofs = wasRenamed
+        ? migrateProofSkillLinks(prev.proofs, previousName, nextName)
+        : prev.proofs;
+
+      let changeSummary = '';
+      const mappedSkills = prev.skills.map((s) => {
+        if (s.id !== id) return s;
+        const currentLevel =
+          updates.currentLevel !== undefined
+            ? Math.min(5, Math.max(0, updates.currentLevel))
+            : s.currentLevel;
+        const targetLevel =
+          updates.targetLevel !== undefined
+            ? Math.min(5, Math.max(0, updates.targetLevel))
+            : s.targetLevel;
+        const rawGap = targetLevel - currentLevel;
+
+        if (wasRenamed) {
+          changeSummary = `Renamed skill: ${previousName} → ${nextName}`;
+        } else if (updates.currentLevel !== undefined && currentLevel !== s.currentLevel) {
+          changeSummary = `Updated ${nextName} proficiency: ${s.currentLevel} → ${currentLevel}`;
+        }
+
         return {
           ...s,
           ...updates,
+          name: nextName,
           currentLevel,
           targetLevel,
-          gap: Math.max(0, gap),
-          priority: calculatePriority(gap),
+          gap: Math.max(0, rawGap),
+          priority: calculatePriority(rawGap),
           lastUpdated: today,
         };
       });
 
+      const nextSkills = recomputeEvidenceCounts(mappedSkills, nextProofs);
+
       return {
         ...prev,
         skills: nextSkills,
+        proofs: nextProofs,
         decodedRoles: prev.decodedRoles.map((r) => recomputeRoleOverlap(r, nextSkills)),
-        activityLog: levelChangeSummary
+        activityLog: changeSummary
           ? appendActivity(prev.activityLog, {
               type: 'skill_updated',
-              summary: levelChangeSummary,
+              summary: changeSummary,
             })
           : prev.activityLog,
       };
     });
     showToast('Skill matrix updated', 'info');
+    return true;
   };
 
   const deleteSkill = (id: string) => {
@@ -261,51 +334,70 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const syncSkillsFromRole = (role: DecodedRole) => {
-    let addedCount = 0;
     const today = new Date().toISOString().split('T')[0];
+    const existingSet = new Set(state.skills.map((s) => normalizeSkillName(s.name)));
+    const seenInRole = new Set<string>();
+    const expectedAddedCount = role.technicalSkills.filter((req) => {
+      const norm = normalizeSkillName(req.name);
+      if (existingSet.has(norm) || seenInRole.has(norm)) return false;
+      seenInRole.add(norm);
+      return true;
+    }).length;
 
     setState((prev) => {
-      const existingNames = new Set(prev.skills.map((s) => s.name.toLowerCase()));
+      const existingNames = new Set(prev.skills.map((s) => normalizeSkillName(s.name)));
+      const roleReqMap = new Map(
+        role.technicalSkills.map((req) => [normalizeSkillName(req.name), req.priority] as const)
+      );
+      const addedNorms = new Set<string>();
       const newSkills: SkillItem[] = [];
 
       for (const req of role.technicalSkills) {
-        if (!existingNames.has(req.name.toLowerCase())) {
-          const targetLevel = req.priority === 'required' ? 4 : 3;
-          const currentLevel = 1;
-          const gap = targetLevel - currentLevel;
-          newSkills.push({
-            id: `skill-sync-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            name: req.name,
-            category: req.category,
-            currentLevel,
-            targetLevel,
-            gap,
-            priority: calculatePriority(gap),
-            verifiedEvidenceCount: 0,
-            suggestedAction: `Parsed from ${role.title}. Calibrate your current level and build supporting evidence.`,
-            lastUpdated: today,
-          });
-          addedCount++;
-        }
+        const cleaned = cleanSkillName(req.name);
+        const norm = normalizeSkillName(cleaned);
+        if (!cleaned || existingNames.has(norm) || addedNorms.has(norm)) continue;
+        addedNorms.add(norm);
+
+        const targetLevel = req.priority === 'required' ? 4 : 3;
+        const currentLevel = 1;
+        const rawGap = targetLevel - currentLevel;
+        newSkills.push({
+          id: `skill-sync-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          name: cleaned,
+          category: req.category,
+          currentLevel,
+          targetLevel,
+          gap: Math.max(0, rawGap),
+          priority: calculatePriority(rawGap),
+          verifiedEvidenceCount: 0,
+          roleRequirement: req.priority,
+          suggestedAction: `Parsed from ${role.title}. Calibrate your current level and build supporting evidence.`,
+          lastUpdated: today,
+        });
       }
 
-      const nextSkills = [...newSkills, ...prev.skills];
+      const updatedExisting = prev.skills.map((s) => {
+        const matchedPriority = roleReqMap.get(normalizeSkillName(s.name));
+        return matchedPriority ? { ...s, roleRequirement: matchedPriority } : s;
+      });
+
+      const nextSkills = recomputeEvidenceCounts([...newSkills, ...updatedExisting], prev.proofs);
       return {
         ...prev,
         skills: nextSkills,
         decodedRoles: prev.decodedRoles.map((r) => recomputeRoleOverlap(r, nextSkills)),
         activityLog:
-          addedCount > 0
+          newSkills.length > 0
             ? appendActivity(prev.activityLog, {
                 type: 'skill_updated',
-                summary: `Synced ${addedCount} skill(s) from ${role.title}`,
+                summary: `Synced ${newSkills.length} skill(s) from ${role.title}`,
               })
             : prev.activityLog,
       };
     });
 
-    if (addedCount > 0) {
-      showToast(`Added ${addedCount} new skill(s) to Skill Gap matrix`, 'success');
+    if (expectedAddedCount > 0) {
+      showToast(`Added ${expectedAddedCount} new skill(s) to Skill Gap matrix`, 'success');
     } else {
       showToast('All extracted skills are already in your matrix', 'info');
     }
@@ -665,12 +757,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return Math.round((atTarget / state.skills.length) * 100);
   }, [state.skills]);
 
-  const avgSkillFulfillmentPercent = useMemo(() => {
-    if (state.skills.length === 0) return 0;
-    const totalTarget = state.skills.reduce((acc, s) => acc + Math.max(1, s.targetLevel), 0);
-    const totalAchieved = state.skills.reduce((acc, s) => acc + Math.min(s.currentLevel, s.targetLevel), 0);
-    return Math.round((totalAchieved / totalTarget) * 100);
-  }, [state.skills]);
+  const avgSkillFulfillmentPercent = useMemo(
+    () => calculateAverageFulfillmentPercent(state.skills),
+    [state.skills]
+  );
 
   const evidenceBackedSkillsCount = useMemo(
     () => state.skills.filter((s) => s.verifiedEvidenceCount > 0).length,

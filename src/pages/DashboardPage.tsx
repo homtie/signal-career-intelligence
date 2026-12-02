@@ -21,6 +21,7 @@ import {
 } from 'recharts';
 import { useApp } from '../context/AppContext';
 import { SkillCategory } from '../types';
+import { calculateSkillFulfillmentRatio, rankSkillGaps } from '../utils/skillHelpers';
 
 export const DashboardPage: React.FC = () => {
   const {
@@ -92,12 +93,8 @@ export const DashboardPage: React.FC = () => {
 
   // Top skills needing improvement
   const skillsToImprove = useMemo(
-    () =>
-      state.skills
-        .filter((s) => s.gap > 0)
-        .sort((a, b) => b.gap - a.gap || a.verifiedEvidenceCount - b.verifiedEvidenceCount)
-        .slice(0, 3),
-    [state.skills]
+    () => rankSkillGaps(state.skills, currentRole).slice(0, 3),
+    [state.skills, currentRole]
   );
 
   // Featured / recent proofs (Research AI, MEMOIR, InterviewAI)
@@ -456,7 +453,10 @@ export const DashboardPage: React.FC = () => {
                       <div
                         className="h-full bg-lavender-400"
                         style={{
-                          width: `${Math.min(100, (skill.currentLevel / Math.max(1, skill.targetLevel)) * 100)}%`,
+                          width: `${Math.round(
+                            calculateSkillFulfillmentRatio(skill.currentLevel, skill.targetLevel) *
+                              100
+                          )}%`,
                         }}
                       />
                     </div>

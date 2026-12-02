@@ -56,7 +56,7 @@ export const SprintPlannerPage: React.FC = () => {
 
   const handleGeneratePlan = (duration: SprintDuration) => {
     const targetRoleName = currentRole ? currentRole.title : state.profile.targetRole;
-    const newPlan = generateSprintPlanFromGaps(targetRoleName, duration, state.skills);
+    const newPlan = generateSprintPlanFromGaps(targetRoleName, duration, state.skills, currentRole);
     createSprintPlan(newPlan);
   };
 

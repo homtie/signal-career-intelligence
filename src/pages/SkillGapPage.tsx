@@ -20,6 +20,7 @@ import {
 } from 'recharts';
 import { useApp } from '../context/AppContext';
 import { PriorityLevel, SkillCategory, SkillItem } from '../types';
+import { calculateSkillFulfillmentRatio } from '../utils/skillHelpers';
 
 export const SkillGapPage: React.FC = () => {
   const {
@@ -148,23 +149,24 @@ export const SkillGapPage: React.FC = () => {
     if (!formName.trim()) return;
 
     if (editingSkill) {
-      updateSkill(editingSkill.id, {
+      const saved = updateSkill(editingSkill.id, {
         name: formName.trim(),
         category: formCategory,
         currentLevel: formCurrent,
         targetLevel: formTarget,
         suggestedAction: formAction.trim(),
       });
+      if (saved) setIsModalOpen(false);
     } else {
-      addSkill({
+      const added = addSkill({
         name: formName.trim(),
         category: formCategory,
         currentLevel: formCurrent,
         targetLevel: formTarget,
         suggestedAction: formAction.trim(),
       });
+      if (added) setIsModalOpen(false);
     }
-    setIsModalOpen(false);
   };
 
   const getPriorityStyle = (priority: PriorityLevel) => {
@@ -429,9 +431,8 @@ export const SkillGapPage: React.FC = () => {
         ) : (
           <div className="divide-y divide-hairline">
             {filteredSkills.map((skill) => {
-              const progressPct = Math.min(
-                100,
-                Math.round((skill.currentLevel / Math.max(1, skill.targetLevel)) * 100)
+              const progressPct = Math.round(
+                calculateSkillFulfillmentRatio(skill.currentLevel, skill.targetLevel) * 100
               );
 
               return (

@@ -27,6 +27,7 @@ export interface SkillItem {
   gap: number; // targetLevel - currentLevel
   priority: PriorityLevel;
   verifiedEvidenceCount: number;
+  roleRequirement?: 'required' | 'preferred';
   notes?: string;
   suggestedAction?: string;
   isCustom?: boolean;

@@ -232,5 +232,41 @@ describe('jobDecoderEngine', () => {
       expect(fullOverlap.localComparison.skillsToGrow).toEqual([]);
       expect(fullOverlap.localComparison.untrackedSkills).toEqual([]);
     });
+
+    it('gives required skills higher weight than preferred skills in overlapPercent and comparison order', () => {
+      const jd = `
+        Build scalable models in PyTorch.
+        Preferred: Familiarity with CUDA profiling and ONNX export.
+      `;
+
+      const onlyRequiredMatched = decodeJobDescription('ML Engineer', 'Lab', 'Junior', jd, [
+        makeSkill({
+          id: 'pt',
+          name: 'PyTorch & Autograd Internals',
+          currentLevel: 4,
+          targetLevel: 4,
+        }),
+      ]);
+
+      const onlyPreferredMatched = decodeJobDescription('ML Engineer', 'Lab', 'Junior', jd, [
+        makeSkill({
+          id: 'gpu',
+          name: 'GPU Acceleration, Quantization & ONNX',
+          currentLevel: 4,
+          targetLevel: 4,
+        }),
+      ]);
+
+      // Required weight = 1, Preferred weight = 0.5 -> 1 / 1.5 = 67% vs 0.5 / 1.5 = 33%
+      expect(onlyRequiredMatched.overlapPercent).toBe(67);
+      expect(onlyPreferredMatched.overlapPercent).toBe(33);
+      expect(onlyRequiredMatched.overlapPercent).toBeGreaterThan(onlyPreferredMatched.overlapPercent);
+
+      const noneMatched = decodeJobDescription('ML Engineer', 'Lab', 'Junior', jd, []);
+      expect(noneMatched.localComparison.untrackedSkills).toEqual([
+        'PyTorch & Autograd Internals',
+        'GPU Acceleration, Quantization & ONNX',
+      ]);
+    });
   });
 });

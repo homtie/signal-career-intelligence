@@ -1,4 +1,5 @@
-import { SprintDuration, SprintPhase, SprintPlan, SkillItem } from '../types';
+import { DecodedRole, SprintDuration, SprintPhase, SprintPlan, SkillItem } from '../types';
+import { rankSkillGaps } from '../utils/skillHelpers';
 
 function addDaysIso(baseDate: Date, days: number): string {
   const d = new Date(baseDate.getTime() + days * 86400000);
@@ -8,12 +9,10 @@ function addDaysIso(baseDate: Date, days: number): string {
 export function generateSprintPlanFromGaps(
   targetRole: string,
   duration: SprintDuration,
-  skillGaps: SkillItem[]
+  skillGaps: SkillItem[],
+  activeRole?: DecodedRole
 ): SprintPlan {
-  const topGaps = skillGaps
-    .filter((s) => s.gap > 0)
-    .sort((a, b) => b.gap - a.gap || (b.priority === 'Critical' ? 1 : -1))
-    .slice(0, 4);
+  const topGaps = rankSkillGaps(skillGaps, activeRole).slice(0, 4);
 
   const fallbackSkills: SkillItem[] =
     topGaps.length > 0
